@@ -15,19 +15,29 @@ class Student extends Model
         'user_id',
         'first_name',
         'last_name',
+        'first_name_mk',
+        'last_name_mk',
         'email',
         'phone',
         'country',
+        'timezone',
+        'parent_name',
+        'parent_email',
+        'send_invoices_to_parent',
+        'send_notifications_to_parent',
         'active',
         'invoice_type'
+    ];
+
+    protected $casts = [
+        'send_invoices_to_parent' => 'boolean',
+        'send_notifications_to_parent' => 'boolean',
     ];
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class)->withTrashed();
     }
-
-    // ОВАА ФУНКЦИЈА МОРА ДА ЈА ДОДАДЕШ:
     public function invoices(): HasMany
     {
         // Провери дали моделот се вика точно Invoice (или StudentInvoice)

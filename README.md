@@ -18,3 +18,12 @@
 ---
 
 **Ако ви треба целосен проект, контактирајте го авторот.**
+
+## Lesson scheduling timezones
+
+Lesson times are stored as Europe/Skopje local times to preserve existing appointments.
+Admins schedule in Skopje time; students and their notification recipients see the
+student's configured timezone. A valid student timezone is required. Times that do
+not exist or occur twice during Skopje clock changes cannot be scheduled; existing
+ambiguous appointments require manual review. Keep `APP_TIMEZONE=Europe/Skopje`
+on the live application.

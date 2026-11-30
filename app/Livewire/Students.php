@@ -5,14 +5,20 @@ namespace App\Livewire;
 use Livewire\Component;
 use App\Models\Student;
 use App\Models\User;
+use App\Notifications\StudentWelcomeNotification;
 use Livewire\WithPagination;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 
 class Students extends Component
 {
     use WithPagination;
 
-    public $first_name, $last_name, $email, $phone, $country;
+    public $first_name, $last_name, $first_name_mk, $last_name_mk;
+    public $email, $phone, $country, $timezone = '';
+    public $parent_name = '', $parent_email = '';
+    public $send_invoices_to_parent = false, $send_notifications_to_parent = false;
     public $password = null;
     public $active = true, $invoice_type = 'individual', $hourly_rate = 0;
     public $studentId;
@@ -28,6 +34,33 @@ class Students extends Component
     public function updatingSearch()
     {
         $this->resetPage();
+    }
+
+    public function updatedSendInvoicesToParent($value)
+    {
+        $this->validateParentEmailRequirement((bool) $value || (bool) $this->send_notifications_to_parent);
+    }
+
+    public function updatedSendNotificationsToParent($value)
+    {
+        $this->validateParentEmailRequirement((bool) $value || (bool) $this->send_invoices_to_parent);
+    }
+
+    public function updatedParentEmail()
+    {
+        if ($this->send_invoices_to_parent || $this->send_notifications_to_parent) {
+            $this->validateOnly('parent_email', ['parent_email' => 'required|email']);
+        }
+    }
+
+    private function validateParentEmailRequirement(bool $mustBePresent): void
+    {
+        if ($mustBePresent) {
+            $this->validateOnly('parent_email', ['parent_email' => 'required|email']);
+            return;
+        }
+
+        $this->resetValidation('parent_email');
     }
 
     public function sortBy($field)
@@ -79,7 +112,7 @@ class Students extends Component
             $student->user()->withTrashed()->restore();
         }
         $student->restore();
-        session()->flash('message', 'Ученикот е успешно вратен во листата.');
+        session()->flash('message', __('admin.students.restored'));
     }
 
     public function toggleActive($id)
@@ -96,7 +129,7 @@ class Students extends Component
             $user->save();
         }
 
-        session()->flash('message', 'Статусот е ажуриран.');
+        session()->flash('message', __('admin.students.status_updated'));
     }
 
     public function create()
@@ -120,13 +153,20 @@ class Students extends Component
         $this->studentId = null;
         $this->first_name = '';
         $this->last_name = '';
+        $this->first_name_mk = '';
+        $this->last_name_mk = '';
         $this->email = '';
         $this->phone = '';
         $this->country = '';
+        $this->timezone = '';
+        $this->parent_name = '';
+        $this->parent_email = '';
+        $this->send_invoices_to_parent = false;
+        $this->send_notifications_to_parent = false;
         $this->active = true;
         $this->invoice_type = 'individual';
         $this->hourly_rate = 0;
-        $this->search = ''; // Опционално чистење на пребарувањето
+        $this->search = '';
     }
 
     public function store()
@@ -134,7 +174,14 @@ class Students extends Component
         $rules = [
             'first_name' => 'required',
             'last_name' => 'required',
+            'first_name_mk' => 'required',
+            'last_name_mk' => 'required',
             'email' => 'required|email',
+            'timezone' => 'required|timezone',
+            'parent_name' => 'nullable|string|max:255',
+            'parent_email' => 'nullable|email',
+            'send_invoices_to_parent' => 'boolean',
+            'send_notifications_to_parent' => 'boolean',
         ];
         if ($this->studentId) {
             $student = Student::find($this->studentId);
@@ -143,6 +190,11 @@ class Students extends Component
         } else {
             $rules['email'] .= '|unique:users,email';
         }
+
+        if ($this->send_invoices_to_parent || $this->send_notifications_to_parent) {
+            $rules['parent_email'] = 'required|email';
+        }
+
         $this->validate($rules);
 
         if ($this->studentId) {
@@ -150,58 +202,89 @@ class Students extends Component
             $student->update([
                 'first_name' => $this->first_name,
                 'last_name' => $this->last_name,
+                'first_name_mk' => $this->first_name_mk,
+                'last_name_mk' => $this->last_name_mk,
                 'email' => $this->email,
                 'phone' => $this->phone,
                 'country' => $this->country,
+                'timezone' => $this->timezone,
+                'parent_name' => $this->parent_name,
+                'parent_email' => $this->parent_email,
+                'send_invoices_to_parent' => (bool) $this->send_invoices_to_parent,
+                'send_notifications_to_parent' => (bool) $this->send_notifications_to_parent,
                 'active' => $this->active,
                 'invoice_type' => $this->invoice_type,
             ]);
 
-            $student->user->update([
-                'name' => $this->first_name . ' ' . $this->last_name,
-                'email' => $this->email,
-            ]);
+            if ($student->user) {
+                $student->user->update([
+                    'name' => $this->first_name . ' ' . $this->last_name,
+                    'email' => $this->email,
+                ]);
+            }
         } else {
-            $user = User::create([
-                'name' => $this->first_name . ' ' . $this->last_name,
-                'email' => $this->email,
-                // Постави привремена лозинка, но корисникот ќе добие линк за ресет
-                'password' => Hash::make(bin2hex(random_bytes(8))),
-                'role' => 'student',
-            ]);
+            $user = DB::transaction(function () {
+                $user = User::create([
+                    'name' => $this->first_name . ' ' . $this->last_name,
+                    'email' => $this->email,
+                    'password' => Hash::make(bin2hex(random_bytes(8))),
+                    'role' => 'student',
+                ]);
 
-            $student = Student::create([
-                'user_id' => $user->id,
-                'first_name' => $this->first_name,
-                'last_name' => $this->last_name,
-                'email' => $this->email,
-                'phone' => $this->phone,
-                'country' => $this->country,
-                'active' => $this->active,
-                'invoice_type' => $this->invoice_type,
-            ]);
+                Student::create([
+                    'user_id' => $user->id,
+                    'first_name' => $this->first_name,
+                    'last_name' => $this->last_name,
+                    'first_name_mk' => $this->first_name_mk,
+                    'last_name_mk' => $this->last_name_mk,
+                    'email' => $this->email,
+                    'phone' => $this->phone,
+                    'country' => $this->country,
+                    'timezone' => $this->timezone,
+                    'parent_name' => $this->parent_name,
+                    'parent_email' => $this->parent_email,
+                    'send_invoices_to_parent' => (bool) $this->send_invoices_to_parent,
+                    'send_notifications_to_parent' => (bool) $this->send_notifications_to_parent,
+                    'active' => $this->active,
+                    'invoice_type' => $this->invoice_type,
+                ]);
 
-            // Испрати email со линк за ресетирање на лозинка
-            $user->sendPasswordResetNotification(app('auth.password.broker')->createToken($user));
+                return $user;
+            });
+
+            Password::sendResetLink(['email' => $user->email], function ($resetUser, $token) {
+                $resetUrl = url(route('password.reset', [
+                    'token' => $token,
+                    'email' => $resetUser->getEmailForPasswordReset(),
+                ], false));
+
+                $resetUser->notify(new StudentWelcomeNotification($resetUrl));
+            });
         }
-
-        session()->flash('message', $this->studentId ? 'Успешно ажурирано.' : 'Успешно креиран ученик.');
-        $this->isOpen = false;
+        $isUpdate = (bool) $this->studentId;
         $this->resetInputFields();
+        $this->closeModal();
+        session()->flash('message', __($isUpdate ? 'admin.students.updated' : 'admin.students.created'));
     }
 
     public function edit($id)
     {
         $student = Student::findOrFail($id);
-        $this->studentId = $id;
+        $this->studentId = $student->id;
         $this->first_name = $student->first_name;
         $this->last_name = $student->last_name;
+        $this->first_name_mk = $student->first_name_mk;
+        $this->last_name_mk = $student->last_name_mk;
         $this->email = $student->email;
         $this->phone = $student->phone;
         $this->country = $student->country;
+        $this->timezone = $student->timezone ?? '';
+        $this->parent_name = $student->parent_name ?? '';
+        $this->parent_email = $student->parent_email ?? '';
+        $this->send_invoices_to_parent = (bool) ($student->send_invoices_to_parent ?? false);
+        $this->send_notifications_to_parent = (bool) ($student->send_notifications_to_parent ?? false);
         $this->active = $student->active;
         $this->invoice_type = $student->invoice_type;
-
         $this->openModal();
     }
 
@@ -212,7 +295,7 @@ class Students extends Component
             $student->user->delete();
         }
         $student->delete();
-        session()->flash('message', 'Ученикот е архивиран.');
+        session()->flash('message', __('admin.students.archived'));
     }
 
     public function forceDeleteStudent($id)
@@ -220,23 +303,32 @@ class Students extends Component
         $student = Student::withTrashed()->findOrFail($id);
 
         if (!$student->trashed()) {
-            session()->flash('error', 'Трајно бришење е дозволено само за архивирани ученици.');
+            session()->flash('error', __('admin.students.force_delete_only_archived'));
             return;
         }
 
+        DB::transaction(function () use ($student) {
+            // Hard-delete lessons first — lessons.student_id has RESTRICT (no cascade)
+            $student->lessons()->delete();
 
-        // Избриши ги сите часови поврзани со ученикот
-        $student->lessons()->delete();
+            $userId = $student->user_id;
 
-        // Избриши ги сите фактури поврзани со ученикот
-        $student->invoices()->delete();
+            if ($userId) {
+                // Delete the user; DB cascades handle the rest:
+                //   students      (students.user_id → users, onDelete cascade)
+                //   invoices      (invoices.student_id → students, onDelete cascade)
+                //   lesson_logs   (lesson_logs.student_id → students, onDelete cascade)
+                //   student_lesson_prices (student_lesson_prices.student_id → students, onDelete cascade)
+                //   appointments  (appointments.student_id → users, onDelete cascade)
+                $user = User::withTrashed()->findOrFail($userId);
+                $user->forceDelete();
+            } else {
+                // No linked user — clean up manually and delete student
+                $student->invoices()->delete();
+                $student->forceDelete();
+            }
+        });
 
-        $user = $student->user()->withTrashed()->first();
-        if ($user) {
-            $user->forceDelete();
-        }
-
-        $student->forceDelete();
-        session()->flash('message', 'Ученикот и сите негови часови се трајно избришани.');
+        session()->flash('message', __('admin.students.force_deleted'));
     }
 }

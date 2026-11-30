@@ -1,0 +1,258 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Appointment;
+use App\Models\AppointmentSetting;
+use App\Models\User;
+use App\Support\SchoolTime;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use InvalidArgumentException;
+
+class LessonScheduleController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $students = collect();
+        $reminderSettings = null;
+        $timezone = SchoolTime::TIMEZONE;
+
+        if ($request->user()->role === 'admin') {
+            $students = User::query()
+                ->where('role', 'student')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'email']);
+
+            $reminderSettings = AppointmentSetting::query()->firstOrCreate(
+                [],
+                [
+                    'first_reminder_minutes_before' => 1440,
+                    'second_reminder_minutes_before' => 30,
+                ]
+            );
+        } else {
+            $timezone = $request->user()->student?->timezone;
+            if (!SchoolTime::validTimezone($timezone)) {
+                $timezone = null;
+            }
+        }
+
+        return view('lesson-schedule', [
+            'students' => $students,
+            'reminderSettings' => $reminderSettings,
+            'calendarTimezone' => $timezone,
+        ]);
+    }
+
+    public function events(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $timezone = $user->role === 'admin' ? SchoolTime::TIMEZONE : $user->student?->timezone;
+        if (!SchoolTime::validTimezone($timezone)) {
+            abort(422, 'Please ask the school to set your timezone before viewing the lesson calendar.');
+        }
+
+        $appointments = Appointment::query()
+            ->with(['student:id,name', 'admin:id,name'])
+            ->where('status', 'scheduled')
+            ->when($user->role !== 'admin', function ($query) use ($user) {
+                $query->where('student_id', $user->id);
+            })
+            ->orderBy('starts_at')
+            ->get();
+
+        $events = $appointments->map(function (Appointment $appointment) use ($user, $timezone) {
+            $title = $user->role === 'admin'
+                ? ($appointment->student?->name ?? 'Student')
+                : 'Class with ' . ($appointment->admin?->name ?? 'Admin');
+
+            return [
+                'id' => $appointment->id,
+                'title' => $title,
+                'start' => $this->appointmentTime($appointment, 'starts_at')->setTimezone($timezone)->format('Y-m-d\\TH:i:sP'),
+                'end' => $this->appointmentTime($appointment, 'ends_at')->setTimezone($timezone)->format('Y-m-d\\TH:i:sP'),
+                'extendedProps' => [
+                    'note' => $appointment->note,
+                    'student_name' => $appointment->student?->name,
+                    'admin_name' => $appointment->admin?->name,
+                ],
+            ];
+        });
+
+        return response()->json($events);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        if ($request->user()->role !== 'admin') {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'student_id' => [
+                'required',
+                Rule::exists('users', 'id')->where(fn($query) => $query->where('role', 'student')),
+            ],
+            'starts_at' => ['required', 'date_format:Y-m-d\\TH:i'],
+            'duration_minutes' => ['required', 'integer', 'min:15', 'max:240'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $student = User::with('student')->findOrFail($validated['student_id']);
+        $timezone = $student->student?->timezone;
+        if (!SchoolTime::validTimezone($timezone)) {
+            throw ValidationException::withMessages([
+                'student_id' => 'Set a valid timezone for this student before scheduling a lesson.',
+            ]);
+        }
+
+        $startsAt = $this->parseInput($validated['starts_at'], 'starts_at');
+        $endsAt = $startsAt->utc()->addMinutes((int) $validated['duration_minutes'])->setTimezone(SchoolTime::TIMEZONE);
+        $this->parseInput($endsAt->format('Y-m-d H:i:s'), 'starts_at');
+
+        $appointment = Appointment::create([
+            'admin_id' => $request->user()->id,
+            'student_id' => $validated['student_id'],
+            'starts_at' => $startsAt->format('Y-m-d H:i:s'),
+            'ends_at' => $endsAt->format('Y-m-d H:i:s'),
+            'status' => 'scheduled',
+            'note' => $validated['note'] ?? null,
+        ]);
+
+        // Get student and resolve recipient based on student notification preference.
+        $studentProfile = $student?->student;
+        $studentName = $student?->name ?? 'Student';
+        $recipientEmail = $student?->email;
+
+        if ($studentProfile?->send_notifications_to_parent && filled($studentProfile->parent_email)) {
+            $recipientEmail = $studentProfile->parent_email;
+        }
+
+        $settings = AppointmentSetting::query()->first();
+        $firstReminderMinutes = $settings?->first_reminder_minutes_before ?? 1440;
+        $secondReminderMinutes = $settings?->second_reminder_minutes_before ?? 30;
+        $diffMinutes = CarbonImmutable::now('UTC')->diffInMinutes($startsAt);
+        if ($diffMinutes >= $firstReminderMinutes) {
+            $reminderText = "You will receive reminders approximately {$firstReminderMinutes} and {$secondReminderMinutes} minutes before the class starts.";
+        } elseif ($diffMinutes >= $secondReminderMinutes) {
+            $reminderText = "You will receive a reminder approximately {$secondReminderMinutes} minutes before the class starts.";
+        } else {
+            $reminderText = "Your class is starting soon!";
+        }
+
+        if ($recipientEmail) {
+            \Mail::to($recipientEmail)->send(new \App\Mail\LessonCreatedMail($appointment, $studentName, $reminderText, $timezone, $startsAt));
+        }
+
+        return redirect()
+            ->route('lesson-schedule')
+            ->with('success', 'Class has been scheduled successfully.');
+    }
+
+    public function update(Request $request, Appointment $appointment): JsonResponse
+    {
+        if ($request->user()->role !== 'admin') {
+            abort(403);
+        }
+
+        if ($appointment->status !== 'scheduled') {
+            return response()->json([
+                'message' => 'Only scheduled classes can be updated.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'starts_at' => ['required', 'date_format:Y-m-d\\TH:i:s'],
+            'ends_at' => ['required', 'date_format:Y-m-d\\TH:i:s'],
+        ]);
+
+        $startsAt = $this->parseInput($validated['starts_at'], 'starts_at');
+        $endsAt = $this->parseInput($validated['ends_at'], 'ends_at');
+        if ($endsAt->lessThanOrEqualTo($startsAt)) {
+            throw ValidationException::withMessages(['ends_at' => 'The end time must be after the start time.']);
+        }
+
+        $appointment->update([
+            'starts_at' => $startsAt->format('Y-m-d H:i:s'),
+            'ends_at' => $endsAt->format('Y-m-d H:i:s'),
+            'reminder_24h_sent_at' => null,
+            'reminder_30m_sent_at' => null,
+        ]);
+
+        return response()->json([
+            'message' => 'Class was rescheduled successfully.',
+        ]);
+    }
+
+    public function destroy(Request $request, Appointment $appointment): JsonResponse
+    {
+        if ($request->user()->role !== 'admin') {
+            abort(403);
+        }
+
+        if ($appointment->status !== 'scheduled') {
+            return response()->json([
+                'message' => 'Only scheduled classes can be cancelled.',
+            ], 422);
+        }
+
+        $appointment->update([
+            'status' => 'cancelled',
+        ]);
+
+        return response()->json([
+            'message' => 'Class was cancelled successfully.',
+        ]);
+    }
+
+    public function updateReminderSettings(Request $request): RedirectResponse
+    {
+        if ($request->user()->role !== 'admin') {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'first_reminder_minutes_before' => ['required', 'integer', 'min:10', 'max:10080'],
+            'second_reminder_minutes_before' => ['required', 'integer', 'min:5', 'lt:first_reminder_minutes_before'],
+        ]);
+
+        $settings = AppointmentSetting::query()->firstOrCreate(
+            [],
+            [
+                'first_reminder_minutes_before' => 1440,
+                'second_reminder_minutes_before' => 30,
+            ]
+        );
+
+        $settings->update($validated);
+
+        return redirect()
+            ->route('lesson-schedule')
+            ->with('success', 'Reminder settings updated successfully.');
+    }
+
+    private function parseInput(string $value, string $field): CarbonImmutable
+    {
+        try {
+            return SchoolTime::parse($value);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages([$field => $exception->getMessage()]);
+        }
+    }
+
+    private function appointmentTime(Appointment $appointment, string $field): CarbonImmutable
+    {
+        try {
+            return SchoolTime::parse($appointment->getRawOriginal($field));
+        } catch (InvalidArgumentException $exception) {
+            abort(422, "Appointment #{$appointment->id} has an ambiguous or invalid Skopje time. Please contact the school.");
+        }
+    }
+}

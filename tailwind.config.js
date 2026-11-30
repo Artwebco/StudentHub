@@ -8,8 +8,16 @@ export default {
         './vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php',
         './storage/framework/views/*.php',
         './resources/views/**/*.blade.php',
-        './app/Livewire/**/*.php',
-        './resources/js/**/*.js',
+    ],
+    safelist: [
+        'transform',
+        'translate-x-0',
+        'translate-x-full',
+        'transition',
+        'duration-200',
+        'duration-300',
+        'ease-in',
+        'ease-out',
     ],
 
     theme: {

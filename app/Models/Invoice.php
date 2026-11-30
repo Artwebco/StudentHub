@@ -14,6 +14,7 @@ class Invoice extends Model
         'student_id',
         'custom_client_name',
         'service_description',
+        'lesson_type_id',
         'quantity',
         'unit_price',
         'date_from',
@@ -28,17 +29,26 @@ class Invoice extends Model
         'email_last_error',
         'is_paid',      // Твојата стара колона (ако планираш да ја избришеш, тргни ја и од тука)
         'is_advance',
-        'discount_percent'
+        'is_cash',
+        'discount_percent',
+        'first_name_mk',
+        'last_name_mk',
     ];
 
     protected $casts = [
         'cancelled_at' => 'datetime',
         'email_sent_at' => 'datetime',
+        'is_cash' => 'boolean',
     ];
     // Врска со моделот Student
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
+    }
+
+    public function lessonTemplate(): BelongsTo
+    {
+        return $this->belongsTo(LessonTemplate::class, 'lesson_type_id');
     }
 
     public static function generateNextInvoiceNumber()
