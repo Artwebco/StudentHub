@@ -34,10 +34,7 @@ error_log
 
 storage/app/public
 storage/app/private
-storage/framework
-storage/logs
 storage/debugbar
-bootstrap/cache
 
 # Ignore composer & npm logs
 
