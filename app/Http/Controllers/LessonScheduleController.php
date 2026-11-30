@@ -103,6 +103,8 @@ class LessonScheduleController extends Controller
             'starts_at' => ['required', 'date_format:Y-m-d\\TH:i'],
             'duration_minutes' => ['required', 'integer', 'min:15', 'max:240'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'repeat' => ['nullable', Rule::in(['none', 'weekly'])],
+            'repeat_until' => ['nullable', 'date_format:Y-m-d', 'required_if:repeat,weekly'],
         ]);
 
         $student = User::with('student')->findOrFail($validated['student_id']);
@@ -113,18 +115,58 @@ class LessonScheduleController extends Controller
             ]);
         }
 
+        $duration = (int) $validated['duration_minutes'];
         $startsAt = $this->parseInput($validated['starts_at'], 'starts_at');
-        $endsAt = $startsAt->utc()->addMinutes((int) $validated['duration_minutes'])->setTimezone(SchoolTime::TIMEZONE);
+        $endsAt = $startsAt->utc()->addMinutes($duration)->setTimezone(SchoolTime::TIMEZONE);
         $this->parseInput($endsAt->format('Y-m-d H:i:s'), 'starts_at');
 
-        $appointment = Appointment::create([
-            'admin_id' => $request->user()->id,
-            'student_id' => $validated['student_id'],
-            'starts_at' => $startsAt->format('Y-m-d H:i:s'),
-            'ends_at' => $endsAt->format('Y-m-d H:i:s'),
-            'status' => 'scheduled',
-            'note' => $validated['note'] ?? null,
-        ]);
+        // Build the list of start times: the first lesson plus optional weekly repeats.
+        $occurrenceStarts = [$startsAt];
+        $skippedDates = [];
+        $repeatWeekly = ($validated['repeat'] ?? 'none') === 'weekly';
+
+        if ($repeatWeekly) {
+            [$firstDatePart, $timePart] = explode('T', $validated['starts_at']);
+            $firstDate = CarbonImmutable::createFromFormat('!Y-m-d', $firstDatePart, 'UTC');
+            $untilDate = CarbonImmutable::createFromFormat('!Y-m-d', $validated['repeat_until'], 'UTC');
+
+            if ($untilDate->lessThan($firstDate)) {
+                throw ValidationException::withMessages([
+                    'repeat_until' => 'The "repeat until" date must be on or after the first lesson date.',
+                ]);
+            }
+            if ($untilDate->greaterThan($firstDate->addMonths(12))) {
+                throw ValidationException::withMessages([
+                    'repeat_until' => 'Weekly lessons can be scheduled at most 12 months ahead.',
+                ]);
+            }
+
+            for ($date = $firstDate->addDays(7); $date->lessThanOrEqualTo($untilDate); $date = $date->addDays(7)) {
+                try {
+                    $occurrenceStart = SchoolTime::parse($date->format('Y-m-d') . ' ' . $timePart . ':00');
+                    $occurrenceEnd = $occurrenceStart->utc()->addMinutes($duration)->setTimezone(SchoolTime::TIMEZONE);
+                    SchoolTime::parse($occurrenceEnd->format('Y-m-d H:i:s'));
+                    $occurrenceStarts[] = $occurrenceStart;
+                } catch (InvalidArgumentException $exception) {
+                    // Skopje clock change makes this time invalid or ambiguous; skip this week.
+                    $skippedDates[] = $date->format('d.m.Y');
+                }
+            }
+        }
+
+        $appointment = null;
+        foreach ($occurrenceStarts as $occurrenceStart) {
+            $occurrenceEnd = $occurrenceStart->utc()->addMinutes($duration)->setTimezone(SchoolTime::TIMEZONE);
+            $created = Appointment::create([
+                'admin_id' => $request->user()->id,
+                'student_id' => $validated['student_id'],
+                'starts_at' => $occurrenceStart->format('Y-m-d H:i:s'),
+                'ends_at' => $occurrenceEnd->format('Y-m-d H:i:s'),
+                'status' => 'scheduled',
+                'note' => $validated['note'] ?? null,
+            ]);
+            $appointment ??= $created;
+        }
 
         // Get student and resolve recipient based on student notification preference.
         $studentProfile = $student?->student;
@@ -151,9 +193,19 @@ class LessonScheduleController extends Controller
             \Mail::to($recipientEmail)->send(new \App\Mail\LessonCreatedMail($appointment, $studentName, $reminderText, $timezone, $startsAt));
         }
 
+        $message = 'Class has been scheduled successfully.';
+        if ($repeatWeekly) {
+            $count = count($occurrenceStarts);
+            $untilText = CarbonImmutable::createFromFormat('!Y-m-d', $validated['repeat_until'], 'UTC')->format('d.m.Y');
+            $message = "{$count} classes have been scheduled (every {$startsAt->format('l')} until {$untilText}).";
+            if ($skippedDates !== []) {
+                $message .= ' Skipped because of a Skopje clock change: ' . implode(', ', $skippedDates) . '.';
+            }
+        }
+
         return redirect()
             ->route('lesson-schedule')
-            ->with('success', 'Class has been scheduled successfully.');
+            ->with('success', $message);
     }
 
     public function update(Request $request, Appointment $appointment): JsonResponse

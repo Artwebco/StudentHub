@@ -27,6 +27,7 @@
                         <form method="POST" action="{{ route('lesson-schedule.store') }}" x-data="{
                                                     open: false,
                                                     search: '',
+                                                    repeat: @js(old('repeat', 'none')),
                                                     selectedId: @js((string) old('student_id', '')),
                                                     selectedName: @js(optional($students->firstWhere('id', (int) old('student_id')))->name ?? ''),
                                                     students: @js($students->map(fn($student) => ['id' => (string) $student->id, 'name' => $student->name])->values()),
@@ -122,6 +123,32 @@
                                 @error('duration_minutes')
                                     <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                                 @enderror
+                            </div>
+
+                            <div class="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label for="repeat"
+                                        class="block text-[14px] font-normal text-gray-900 mb-1">Repeat</label>
+                                    <select id="repeat" name="repeat" x-model="repeat"
+                                        class="h-10 w-full rounded-xl border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+                                        <option value="none">Doesn't repeat</option>
+                                        <option value="weekly">Every week (same day and time)</option>
+                                    </select>
+                                    @error('repeat')
+                                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
+
+                                <div x-show="repeat === 'weekly'" x-transition>
+                                    <label for="repeat_until"
+                                        class="block text-[14px] font-normal text-gray-900 mb-1">Until (last lesson date)</label>
+                                    <input id="repeat_until" name="repeat_until" type="date"
+                                        value="{{ old('repeat_until') }}" :required="repeat === 'weekly'"
+                                        class="h-10 w-full rounded-xl border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+                                    @error('repeat_until')
+                                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
                             </div>
 
                             <div

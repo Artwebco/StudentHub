@@ -147,6 +147,67 @@ class LessonScheduleTimezoneTest extends TestCase
         }
     }
 
+    public function test_weekly_repeat_creates_a_lesson_for_each_week_until_the_end_date(): void
+    {
+        Mail::fake();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-06-01 12:00:00', 'UTC'));
+        try {
+            [$admin, $student] = $this->users();
+            $this->actingAs($admin)->post('/lesson-schedule/events', [
+                'student_id' => $student->id,
+                'starts_at' => '2026-07-06T18:00',
+                'duration_minutes' => 60,
+                'repeat' => 'weekly',
+                'repeat_until' => '2026-07-27',
+            ])->assertRedirect('/lesson-schedule')
+                ->assertSessionHas('success', '4 classes have been scheduled (every Monday until 27.07.2026).');
+
+            $this->assertSame(
+                ['2026-07-06 18:00:00', '2026-07-13 18:00:00', '2026-07-20 18:00:00', '2026-07-27 18:00:00'],
+                Appointment::orderBy('starts_at')->get()->map(fn ($a) => $a->getRawOriginal('starts_at'))->all()
+            );
+            Mail::assertSent(LessonCreatedMail::class, 1);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
+    public function test_weekly_repeat_skips_skopje_clock_change_weeks_and_validates_until_date(): void
+    {
+        Mail::fake();
+        [$admin, $student] = $this->users();
+
+        $this->actingAs($admin)->post('/lesson-schedule/events', [
+            'student_id' => $student->id,
+            'starts_at' => '2026-07-06T18:00',
+            'duration_minutes' => 60,
+            'repeat' => 'weekly',
+        ])->assertSessionHasErrors('repeat_until');
+        $this->actingAs($admin)->post('/lesson-schedule/events', [
+            'student_id' => $student->id,
+            'starts_at' => '2026-07-06T18:00',
+            'duration_minutes' => 60,
+            'repeat' => 'weekly',
+            'repeat_until' => '2026-07-05',
+        ])->assertSessionHasErrors('repeat_until');
+        $this->assertSame(0, Appointment::count());
+
+        // 2026-10-25 02:30 occurs twice in Skopje; that week is skipped.
+        $this->actingAs($admin)->post('/lesson-schedule/events', [
+            'student_id' => $student->id,
+            'starts_at' => '2026-10-11T02:30',
+            'duration_minutes' => 60,
+            'repeat' => 'weekly',
+            'repeat_until' => '2026-11-01',
+        ])->assertRedirect('/lesson-schedule');
+
+        $this->assertSame(
+            ['2026-10-11 02:30:00', '2026-10-18 02:30:00', '2026-11-01 02:30:00'],
+            Appointment::orderBy('starts_at')->get()->map(fn ($a) => $a->getRawOriginal('starts_at'))->all()
+        );
+        $this->assertStringContainsString('Skipped because of a Skopje clock change: 25.10.2026.', session('success'));
+    }
+
     public function test_reminders_use_each_recipients_timezone(): void
     {
         Mail::fake();
