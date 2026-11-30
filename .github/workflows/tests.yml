@@ -50,5 +50,16 @@ jobs:
       - name: Build Assets
         run: npm run build
 
+      - name: Record asset revision
+        run: printf '%s\n' "$GITHUB_SHA" > public/build/revision.txt
+
+      - name: Upload built assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: studenthub-assets-${{ github.sha }}
+          path: public/build
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run Tests
         run: ./vendor/bin/pest
