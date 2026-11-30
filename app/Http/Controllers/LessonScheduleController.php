@@ -189,8 +189,14 @@ class LessonScheduleController extends Controller
             $reminderText = "Your class is starting soon!";
         }
 
+        $emailFailed = false;
         if ($recipientEmail) {
-            \Mail::to($recipientEmail)->send(new \App\Mail\LessonCreatedMail($appointment, $studentName, $reminderText, $timezone, $startsAt));
+            try {
+                \Mail::to($recipientEmail)->send(new \App\Mail\LessonCreatedMail($appointment, $studentName, $reminderText, $timezone, $startsAt));
+            } catch (\Throwable $exception) {
+                \Log::warning('Lesson confirmation email could not be sent: ' . $exception->getMessage());
+                $emailFailed = true;
+            }
         }
 
         $message = 'Class has been scheduled successfully.';
@@ -201,6 +207,10 @@ class LessonScheduleController extends Controller
             if ($skippedDates !== []) {
                 $message .= ' Skipped because of a Skopje clock change: ' . implode(', ', $skippedDates) . '.';
             }
+        }
+
+        if ($emailFailed) {
+            $message .= ' Note: the confirmation email could not be sent (email server problem).';
         }
 
         return redirect()

@@ -208,6 +208,21 @@ class LessonScheduleTimezoneTest extends TestCase
         $this->assertStringContainsString('Skipped because of a Skopje clock change: 25.10.2026.', session('success'));
     }
 
+    public function test_scheduling_succeeds_even_if_the_confirmation_email_fails(): void
+    {
+        [$admin, $student] = $this->users();
+        Mail::shouldReceive('to')->once()->andThrow(new \RuntimeException('SMTP down'));
+
+        $this->actingAs($admin)->post('/lesson-schedule/events', [
+            'student_id' => $student->id,
+            'starts_at' => '2026-07-06T18:00',
+            'duration_minutes' => 60,
+        ])->assertRedirect('/lesson-schedule');
+
+        $this->assertSame(1, Appointment::count());
+        $this->assertStringContainsString('confirmation email could not be sent', session('success'));
+    }
+
     public function test_reminders_use_each_recipients_timezone(): void
     {
         Mail::fake();
