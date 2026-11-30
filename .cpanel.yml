@@ -1,0 +1,15 @@
+---
+deployment:
+  tasks:
+    # Target site (demo first; change to edu.besedi.mk after demo is verified)
+    - export DEPLOYPATH=/home/besekgei/demo.besedi.mk
+    # Copy application code. No --delete: existing site files are never removed.
+    # Protected (never copied or touched):
+    #   .env                 - site passwords and settings
+    #   config/database.php  - site database connection
+    #   public/storage       - uploads shortcut (symlink)
+    #   storage              - uploaded files and runtime data
+    #   public/build         - built frontend assets (delivered separately)
+    #   vendor               - installed PHP packages
+    #   bootstrap/cache      - runtime cache
+    - /bin/rsync -rt --exclude=.git --exclude=.github --exclude=.cpanel.yml --exclude=.env --exclude=config/database.php --exclude=public/storage --exclude=public/build --exclude=storage --exclude=bootstrap/cache --exclude=vendor --exclude=node_modules --exclude=tests ./ /home/besekgei/demo.besedi.mk/
