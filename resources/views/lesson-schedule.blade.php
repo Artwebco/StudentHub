@@ -132,7 +132,8 @@
                                     <select id="repeat" name="repeat" x-model="repeat"
                                         class="h-10 w-full rounded-xl border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
                                         <option value="none">Doesn't repeat</option>
-                                        <option value="weekly">Every week (same day and time)</option>
+                                        <option value="month">Every week until the end of this month</option>
+                                        <option value="weekly">Every week until a date I choose</option>
                                     </select>
                                     @error('repeat')
                                         <p class="mt-1 text-xs text-red-600">{{ $message }}</p>

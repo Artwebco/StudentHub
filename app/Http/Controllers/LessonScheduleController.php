@@ -103,7 +103,7 @@ class LessonScheduleController extends Controller
             'starts_at' => ['required', 'date_format:Y-m-d\\TH:i'],
             'duration_minutes' => ['required', 'integer', 'min:15', 'max:240'],
             'note' => ['nullable', 'string', 'max:1000'],
-            'repeat' => ['nullable', Rule::in(['none', 'weekly'])],
+            'repeat' => ['nullable', Rule::in(['none', 'weekly', 'month'])],
             'repeat_until' => ['nullable', 'date_format:Y-m-d', 'required_if:repeat,weekly'],
         ]);
 
@@ -123,22 +123,29 @@ class LessonScheduleController extends Controller
         // Build the list of start times: the first lesson plus optional weekly repeats.
         $occurrenceStarts = [$startsAt];
         $skippedDates = [];
-        $repeatWeekly = ($validated['repeat'] ?? 'none') === 'weekly';
+        $repeatChoice = $validated['repeat'] ?? 'none';
+        $repeatWeekly = in_array($repeatChoice, ['weekly', 'month'], true);
 
         if ($repeatWeekly) {
             [$firstDatePart, $timePart] = explode('T', $validated['starts_at']);
             $firstDate = CarbonImmutable::createFromFormat('!Y-m-d', $firstDatePart, 'UTC');
-            $untilDate = CarbonImmutable::createFromFormat('!Y-m-d', $validated['repeat_until'], 'UTC');
 
-            if ($untilDate->lessThan($firstDate)) {
-                throw ValidationException::withMessages([
-                    'repeat_until' => 'The "repeat until" date must be on or after the first lesson date.',
-                ]);
-            }
-            if ($untilDate->greaterThan($firstDate->addMonths(12))) {
-                throw ValidationException::withMessages([
-                    'repeat_until' => 'Weekly lessons can be scheduled at most 12 months ahead.',
-                ]);
+            if ($repeatChoice === 'month') {
+                // Repeat on the same weekday and time for the rest of the month.
+                $untilDate = $firstDate->endOfMonth();
+            } else {
+                $untilDate = CarbonImmutable::createFromFormat('!Y-m-d', $validated['repeat_until'], 'UTC');
+
+                if ($untilDate->lessThan($firstDate)) {
+                    throw ValidationException::withMessages([
+                        'repeat_until' => 'The "repeat until" date must be on or after the first lesson date.',
+                    ]);
+                }
+                if ($untilDate->greaterThan($firstDate->addMonths(12))) {
+                    throw ValidationException::withMessages([
+                        'repeat_until' => 'Weekly lessons can be scheduled at most 12 months ahead.',
+                    ]);
+                }
             }
 
             for ($date = $firstDate->addDays(7); $date->lessThanOrEqualTo($untilDate); $date = $date->addDays(7)) {
@@ -202,7 +209,9 @@ class LessonScheduleController extends Controller
         $message = 'Class has been scheduled successfully.';
         if ($repeatWeekly) {
             $count = count($occurrenceStarts);
-            $untilText = CarbonImmutable::createFromFormat('!Y-m-d', $validated['repeat_until'], 'UTC')->format('d.m.Y');
+            $untilText = $repeatChoice === 'month'
+                ? 'the end of ' . $startsAt->format('F Y')
+                : CarbonImmutable::createFromFormat('!Y-m-d', $validated['repeat_until'], 'UTC')->format('d.m.Y');
             $message = "{$count} classes have been scheduled (every {$startsAt->format('l')} until {$untilText}).";
             if ($skippedDates !== []) {
                 $message .= ' Skipped because of a Skopje clock change: ' . implode(', ', $skippedDates) . '.';

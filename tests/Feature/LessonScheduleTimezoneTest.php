@@ -216,6 +216,21 @@ class LessonScheduleTimezoneTest extends TestCase
         $this->assertStringContainsString('confirmation email could not be sent', session('success'));
     }
 
+    public function test_month_repeat_fills_the_remaining_weeks_of_the_month(): void
+    {
+        Mail::fake();
+        [$admin, $student] = $this->users();
+        $this->actingAs($admin)->post('/lesson-schedule/events', [
+            'student_id' => $student->id,
+            'starts_at' => '2026-07-06T18:00',
+            'duration_minutes' => 60,
+            'repeat' => 'month',
+        ])->assertRedirect('/lesson-schedule')
+            ->assertSessionHas('success', '4 classes have been scheduled (every Monday until the end of July 2026).');
+
+        $this->assertSame(4, Appointment::count());
+    }
+
     public function test_reminders_use_each_recipients_timezone(): void
     {
         Mail::fake();
