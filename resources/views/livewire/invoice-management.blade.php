@@ -450,30 +450,29 @@
 
                 {{-- MODAL CONTENT --}}
                 <div x-show="open" x-transition:enter="animate-swal-show" x-transition:leave="animate-swal-hide"
-                    class="relative bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden z-50 border border-gray-100">
+                    class="relative bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden z-50 border border-gray-100">
 
                     {{-- Header --}}
-                    <div class="px-5 py-4 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
+                    <div class="px-5 sm:px-8 pt-6 sm:pt-8 pb-4 flex justify-between items-start gap-3">
                         <div>
-                            <h3 class="text-xl font-bold text-gray-900 tracking-tight">
+                            <h3 class="text-2xl font-bold text-gray-800">
                                 {{ __('admin.invoices.new_invoice') }}
                             </h3>
                         </div>
-                        <button @click="$dispatch('close-modal')"
-                            class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 p-2 rounded-full transition">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M18 6L6 18M6 6l12 12"></path>
+                        <button @click="$dispatch('close-modal')" class="text-gray-400 hover:text-gray-600 transition p-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" stroke="currentColor"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
                             </svg>
                         </button>
                     </div>
 
                     {{-- Body --}}
-                    <div class="px-5 py-5 space-y-4">
+                    <div class="px-5 sm:px-8 py-5 sm:py-6 space-y-4">
 
                         <div>
                             <span
-                                class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">{{ __('admin.invoices.service_type') }}</span>
+                                class="block text-xs font-semibold text-gray-600 mb-1">{{ __('admin.invoices.service_type') }}</span>
                             <div class="grid grid-cols-2 gap-2">
                                 <label
                                     class="relative flex items-center justify-center p-1.5 h-12 border rounded-lg cursor-pointer transition focus-within:ring-2 focus-within:ring-blue-500 text-sm {{ $invoice_type === 'student' ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-500' }}">
@@ -532,9 +531,9 @@
                                 @if($is_advance)
                                     <div class="mb-2 w-full relative" x-data="{ open: false }" x-on:click.outside="open = false">
                                         <span
-                                            class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">{{ __('admin.invoices.choose_student') }}</span>
+                                            class="block text-xs font-semibold text-gray-600 mb-1">{{ __('admin.invoices.choose_student') }}</span>
                                         <div @click="open = !open"
-                                            class="w-full h-10 border border-gray-200 rounded-xl shadow-sm text-xs font-medium bg-white flex items-center justify-between px-3 cursor-pointer">
+                                            class="w-full py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm flex items-center justify-between px-3 cursor-pointer">
                                             <span>
                                                 @if($student_id)
                                                     @php $selected = $students->where('id', $student_id)->first(); @endphp
@@ -567,7 +566,7 @@
                                                         </svg>
                                                     </div>
                                                     <input type="text" wire:model.live.debounce.250ms="student_search"
-                                                        class="w-full h-10 pl-9 p-2 border border-gray-300 rounded text-[12px] focus:ring-blue-500 focus:border-blue-500"
+                                                        class="w-full pl-9 p-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none"
                                                         placeholder="{{ __('admin.invoices.search_student') }}" @click.stop>
                                                 </div>
                                             </div>
@@ -589,9 +588,9 @@
                                     <div class="grid grid-cols-12 gap-2 animate-fadeIn">
                                         <div class="col-span-6">
                                             <label
-                                                class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">{{ __('admin.invoices.lesson_type') }}</label>
+                                                class="block text-xs font-semibold text-gray-600 mb-1">{{ __('admin.invoices.lesson_type') }}</label>
                                             <select wire:model="lesson_type_id"
-                                                class="w-full h-10 border-gray-200 rounded-xl shadow-sm text-xs font-medium">
+                                                class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm">
                                                 <option value="">{{ __('admin.invoices.choose') }}</option>
                                                 @foreach($lessonTemplates as $template)
                                                     <option value="{{ $template->id }}">{{ $template->admin_name }}
@@ -600,20 +599,20 @@
                                             </select>
                                         </div>
                                         <div class="col-span-3">
-                                            <label class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">
+                                            <label class="block text-xs font-semibold text-gray-600 mb-1">
                                                 <span class="hidden sm:inline">Classes</span>
                                                 <span class="inline sm:hidden">Cls.</span>
                                             </label>
                                             <input type="number" wire:model="advance_hours"
-                                                class="w-full h-10 border-gray-200 rounded-xl shadow-sm text-xs text-blue-700 font-bold">
+                                                class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-blue-700 font-bold">
                                         </div>
                                         <div class="col-span-3">
-                                            <label class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">
+                                            <label class="block text-xs font-semibold text-gray-600 mb-1">
                                                 <span class="hidden sm:inline">{{ __('admin.invoices.discount') }}</span>
                                                 <span class="inline sm:hidden">Disc (%)</span>
                                             </label>
                                             <input type="number" min="0" max="100" wire:model="discount_percent"
-                                                class="w-full h-10 border-gray-200 rounded-xl shadow-sm text-xs font-medium"
+                                                class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm"
                                                 placeholder="0">
                                         </div>
                                     </div>
@@ -622,9 +621,9 @@
                                         <div class="col-span-4 w-full relative" x-data="{ open: false }"
                                             x-on:click.outside="open = false">
                                             <label
-                                                class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">{{ __('admin.invoices.choose_student') }}</label>
+                                                class="block text-xs font-semibold text-gray-600 mb-1">{{ __('admin.invoices.choose_student') }}</label>
                                             <div @click="open = !open"
-                                                class="w-full h-10 border border-gray-200 rounded-xl shadow-sm text-xs font-medium bg-white flex items-center justify-between px-3 cursor-pointer">
+                                                class="w-full py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm flex items-center justify-between px-3 cursor-pointer">
                                                 <span>
                                                     @if($student_id)
                                                         @php $selected = $students->where('id', $student_id)->first(); @endphp
@@ -659,7 +658,7 @@
                                                             </svg>
                                                         </div>
                                                         <input type="text" wire:model.live.debounce.250ms="student_search"
-                                                            class="w-full h-10 pl-9 p-2 border border-gray-300 rounded text-[12px] focus:ring-blue-500 focus:border-blue-500"
+                                                            class="w-full pl-9 p-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none"
                                                             placeholder="{{ __('admin.invoices.search_student') }}" @click.stop>
                                                     </div>
                                                 </div>
@@ -680,12 +679,12 @@
                                         </div>
                                         <div>
                                             <label
-                                                class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold whitespace-nowrap">
+                                                class="block text-xs font-semibold text-gray-600 mb-1 whitespace-nowrap">
                                                 <span class="hidden sm:inline">{{ __('admin.invoices.discount') }}</span>
                                                 <span class="inline sm:hidden">Disc (%)</span>
                                             </label>
                                             <input type="number" min="0" max="100" wire:model="discount_percent"
-                                                class="w-full h-10 border-gray-200 rounded-xl shadow-sm text-xs font-medium px-2"
+                                                class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm px-2"
                                                 placeholder="0">
                                         </div>
                                     </div>
@@ -696,52 +695,52 @@
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
                                         <label
-                                            class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">{{ __('admin.invoices.from_date') }}</label>
+                                            class="block text-xs font-semibold text-gray-600 mb-1">{{ __('admin.invoices.from_date') }}</label>
                                         <input type="date" wire:model="date_from"
-                                            class="w-full h-10 border-gray-200 rounded-xl shadow-sm text-sm font-medium">
+                                            class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm">
                                     </div>
                                     <div>
                                         <label
-                                            class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">{{ __('admin.invoices.to_date') }}</label>
+                                            class="block text-xs font-semibold text-gray-600 mb-1">{{ __('admin.invoices.to_date') }}</label>
                                         <input type="date" wire:model="date_to"
-                                            class="w-full h-10 border-gray-200 rounded-xl shadow-sm text-sm font-medium">
+                                            class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm">
                                     </div>
                                 </div>
                             @else
                                 <div class="space-y-3 animate-fadeIn">
                                     <div>
                                         <label
-                                            class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">{{ __('admin.invoices.client_company') }}</label>
+                                            class="block text-xs font-semibold text-gray-600 mb-1">{{ __('admin.invoices.client_company') }}</label>
                                         <input type="text" wire:model="service_client_name"
                                             placeholder="{{ __('admin.invoices.enter_name') }}"
-                                            class="w-full h-10 border-gray-200 rounded-xl shadow-sm text-sm text-blue-800 font-bold">
+                                            class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-blue-800 font-bold">
                                     </div>
                                     <div>
                                         <label
-                                            class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">{{ __('admin.invoices.service_desc') }}</label>
+                                            class="block text-xs font-semibold text-gray-600 mb-1">{{ __('admin.invoices.service_desc') }}</label>
                                         <textarea wire:model="service_description" rows="2"
-                                            class="w-full border-gray-200 rounded-xl shadow-sm text-sm p-2 font-medium"
+                                            class="w-full bg-gray-50 border border-gray-200 rounded-xl text-sm p-2 font-medium"
                                             placeholder="{{ __('admin.invoices.detailed_desc') }}"></textarea>
                                     </div>
                                     <div class="grid grid-cols-12 gap-2 items-end">
                                         <div class="col-span-9">
                                             <label
-                                                class="block text-sm text-gray-600 tracking-normal mb-1 font-semibold">{{ __('admin.invoices.total_amount') }}</label>
+                                                class="block text-xs font-semibold text-gray-600 mb-1">{{ __('admin.invoices.total_amount') }}</label>
                                             <div class="relative">
                                                 <input type="number" wire:model="service_amount"
-                                                    class="w-full h-10 pl-4 pr-12 border-gray-200 rounded-xl shadow-sm font-black text-blue-700 text-base">
+                                                    class="w-full pl-4 pr-12 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-black text-blue-700 text-base">
                                                 <span
                                                     class="absolute right-4 top-1 text-gray-400 font-bold">{{ __('admin.pricing.currency') }}</span>
                                             </div>
                                         </div>
                                         <div class="col-span-3">
                                             <label
-                                                class="block text-xs text-gray-500 tracking-normal mb-1 font-semibold whitespace-nowrap">
+                                                class="block text-xs font-semibold text-gray-500 mb-1 whitespace-nowrap">
                                                 <span class="hidden sm:inline">{{ __('admin.invoices.discount') }}</span>
                                                 <span class="inline sm:hidden">Disc (%)</span>
                                             </label>
                                             <input type="number" min="0" max="100" wire:model="discount_percent"
-                                                class="w-full h-10 border-gray-200 rounded-xl shadow-sm text-xs font-medium px-2"
+                                                class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm px-2"
                                                 placeholder="0">
                                         </div>
                                     </div>
@@ -751,12 +750,12 @@
                     </div>
 
                     {{-- Footer --}}
-                    <div class="px-5 py-4 font-semibold bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
+                    <div class="px-5 sm:px-8 py-5 sm:py-6 bg-gray-50/50 flex justify-end gap-3 items-center">
                         <button @click="$dispatch('close-modal')"
                             class="px-6 py-3 text-gray-500 font-semibold hover:text-gray-700">{{ __('admin.pricing.cancel') }}</button>
 
                         <button wire:click="createInvoice"
-                            class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-2.5 rounded-xl font-semibold shadow-lg shadow-blue-200 transition transform active:scale-95 flex items-center gap-2 tracking-tight">
+                            class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-blue-200 transition-all transform active:scale-95">
                             <span>{{ __('admin.invoices.generate_invoice') }}</span>
                         </button>
                     </div>

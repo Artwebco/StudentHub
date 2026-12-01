@@ -69,6 +69,15 @@ class LessonScheduleController extends Controller
             ->get();
 
         $events = $appointments->map(function (Appointment $appointment) use ($user, $timezone) {
+            try {
+                $startsAt = $this->appointmentTime($appointment, 'starts_at');
+                $endsAt = $this->appointmentTime($appointment, 'ends_at');
+            } catch (InvalidArgumentException $exception) {
+                // Skip appointments with an ambiguous/invalid Skopje time instead of
+                // failing the whole calendar feed.
+                return null;
+            }
+
             $title = $user->role === 'admin'
                 ? ($appointment->student?->name ?? 'Student')
                 : 'Class with ' . ($appointment->admin?->name ?? 'Admin');
@@ -76,15 +85,15 @@ class LessonScheduleController extends Controller
             return [
                 'id' => $appointment->id,
                 'title' => $title,
-                'start' => $this->appointmentTime($appointment, 'starts_at')->setTimezone($timezone)->format('Y-m-d\\TH:i:sP'),
-                'end' => $this->appointmentTime($appointment, 'ends_at')->setTimezone($timezone)->format('Y-m-d\\TH:i:sP'),
+                'start' => $startsAt->setTimezone($timezone)->format('Y-m-d\\TH:i:sP'),
+                'end' => $endsAt->setTimezone($timezone)->format('Y-m-d\\TH:i:sP'),
                 'extendedProps' => [
                     'note' => $appointment->note,
                     'student_name' => $appointment->student?->name,
                     'admin_name' => $appointment->admin?->name,
                 ],
             ];
-        });
+        })->filter()->values();
 
         return response()->json($events);
     }

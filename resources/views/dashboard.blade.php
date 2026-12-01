@@ -129,32 +129,48 @@
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
-        window.addEventListener('load', function () {
-            const colors = ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4', '#f43f5e', '#64748b'];
-            const monthLabels = @json(__('admin.dashboard.months'));
+        window.chartConfig = {
+            colors: ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4', '#f43f5e', '#64748b'],
+            monthLabels: @json(__('admin.dashboard.months')),
+            datasets: {!! json_encode($chartDatasets ?? []) !!},
+            pieLabels: {!! json_encode($pieLabels ?? []) !!},
+            pieData: {!! json_encode($pieData ?? []) !!}
+        };
 
-            // Line Chart
+        window.initBizCharts = function () {
+            if (typeof Chart === 'undefined') {
+                return;
+            }
+
+            const cfg = window.chartConfig;
+            const colors = cfg.colors;
+
             const ctxL = document.getElementById('bizChart');
             if (ctxL) {
-                new Chart(ctxL, {
+                if (window.__bizChart) {
+                    window.__bizChart.destroy();
+                }
+                window.__bizChart = new Chart(ctxL, {
                     type: 'line',
                     data: {
-                        labels: monthLabels,
-                        datasets: {!! json_encode($chartDatasets ?? []) !!}
+                        labels: cfg.monthLabels,
+                        datasets: cfg.datasets
                     },
                     options: { responsive: true, maintainAspectRatio: false }
                 });
             }
 
-            // Pie Chart
             const ctxP = document.getElementById('servicesPieChart');
             if (ctxP) {
-                new Chart(ctxP, {
+                if (window.__pieChart) {
+                    window.__pieChart.destroy();
+                }
+                window.__pieChart = new Chart(ctxP, {
                     type: 'doughnut',
                     data: {
-                        labels: {!! json_encode($pieLabels ?? []) !!},
+                        labels: cfg.pieLabels,
                         datasets: [{
-                            data: {!! json_encode($pieData ?? []) !!},
+                            data: cfg.pieData,
                             backgroundColor: colors,
                             borderWidth: 4,
                             borderColor: '#ffffff'
@@ -167,6 +183,33 @@
             document.querySelectorAll('.pie-indicator-ball').forEach((el, i) => {
                 el.style.backgroundColor = colors[i % colors.length];
             });
-        });
+        };
+
+        window.__runChartInit = function (attempt) {
+            attempt = attempt || 0;
+
+            if (typeof Chart === 'undefined') {
+                if (attempt < 20) {
+                    setTimeout(function () {
+                        window.__runChartInit(attempt + 1);
+                    }, 150);
+                }
+                return;
+            }
+
+            window.initBizCharts();
+        };
+
+        if (!window.__chartInitBound) {
+            window.addEventListener('load', function () {
+                window.__runChartInit(0);
+            });
+            window.addEventListener('livewire:navigated', function () {
+                window.__runChartInit(0);
+            });
+            window.__chartInitBound = true;
+        }
+
+        window.__runChartInit(0);
     </script>
 </x-app-layout>
